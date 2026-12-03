@@ -127,13 +127,7 @@ fun LyricsPanel(
             ?: emptyList()
     }
     val hasForeignText = remember(shownTexts) { shownTexts.any(Romanizer::needsRomanization) }
-    // Worked out off the UI thread: the first Japanese song loads a dictionary.
-    val romanized by produceState<Map<String, String>>(emptyMap(), shownTexts, prefs.lyricsRomanize, hasForeignText) {
-        value = emptyMap()
-        if (prefs.lyricsRomanize && hasForeignText) {
-            value = withContext(Dispatchers.Default) { Romanizer.romanize(shownTexts) }
-        }
-    }
+    val romanized = rememberRomanized(shownTexts, prefs.lyricsRomanize, hasForeignText)
 
     AnimatedVisibility(
         visible = visible,
@@ -494,6 +488,34 @@ internal fun currentLineIndex(lines: List<LyricLine>, positionMs: Long): Int {
         if (lines[i].timeMs <= positionMs) idx = i else break
     }
     return idx
+}
+
+/**
+ * Romanizes [texts] off the UI thread when [enabled] and any line contains non-Latin script.
+ * Shared by the lyrics panel, Stage, and the in-game overlay.
+ */
+@Composable
+internal fun rememberRomanized(
+    texts: List<String>,
+    enabled: Boolean,
+    hasForeignText: Boolean = remember(texts) { texts.any(Romanizer::needsRomanization) },
+): Map<String, String> {
+    // Worked out off the UI thread: the first Japanese song loads a dictionary.
+    val romanized by produceState(emptyMap<String, String>(), texts, enabled, hasForeignText) {
+        value = emptyMap()
+        if (enabled && hasForeignText) {
+            value = withContext(Dispatchers.Default) { Romanizer.romanize(texts) }
+        }
+    }
+    return romanized
+}
+
+/** Convenience overload for synced [LyricLine] lists, feeding the whole song so Japanese vs Chinese detection works. */
+@Composable
+@JvmName("rememberRomanizedLines")
+internal fun rememberRomanized(lines: List<LyricLine>?, enabled: Boolean): Map<String, String> {
+    val texts = remember(lines) { lines?.map { it.text }.orEmpty() }
+    return rememberRomanized(texts, enabled)
 }
 
 /**

@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import coil3.compose.AsyncImage
 import com.lyrenne.desktop.lyrics.LyricLine
+import com.lyrenne.desktop.lyrics.LyricWord
 import com.lyrenne.desktop.lyrics.LyricsManager
 import com.lyrenne.desktop.lyrics.LyricsOffsets
 import com.lyrenne.desktop.playback.DesktopPlayer
@@ -44,6 +46,7 @@ import com.lyrenne.desktop.settings.PreferencesManager
 import com.lyrenne.desktop.settings.ThemeMode
 import com.lyrenne.desktop.ui.components.currentLineIndex
 import com.lyrenne.desktop.ui.components.highlightWords
+import com.lyrenne.desktop.ui.components.rememberRomanized
 import com.lyrenne.desktop.ui.components.rememberSmoothPosition
 import com.lyrenne.desktop.ui.theme.LocalLyrenneExtras
 import com.lyrenne.desktop.ui.theme.LyrenneTheme
@@ -289,9 +292,37 @@ private fun NowPlayingPanel(player: DesktopPlayer, song: SongInfo?, showCard: Bo
     }
 }
 
+/** Current and upcoming lines resolved for the overlay, with optional romanized readings. */
+internal data class OverlayLyricLinesView(
+    val currentText: String,
+    val currentWords: List<LyricWord>?,
+    val currentRomanized: String?,
+    val nextText: String?,
+    val nextRomanized: String?,
+)
+
+/** Selects the current and next non-blank lines at [positionMs] and looks up their romanizations. */
+internal fun overlayLyricLinesView(
+    visibleLines: List<LyricLine>,
+    positionMs: Long,
+    romanized: Map<String, String>,
+): OverlayLyricLinesView {
+    val index = currentLineIndex(visibleLines, positionMs)
+    val current = visibleLines.getOrNull(index)
+    val next = visibleLines.getOrNull(index + 1)
+    return OverlayLyricLinesView(
+        currentText = current?.text ?: "♪",
+        currentWords = current?.words,
+        currentRomanized = current?.let { romanized[it.text] },
+        nextText = next?.text,
+        nextRomanized = next?.let { romanized[it.text] },
+    )
+}
+
 /**
  * The line being sung, lit word by word in the cover's colour when the lyrics carry word timing,
- * and the next line dimmed under it. Uses the lyrics panel's helpers, with the song's offset applied.
+ * with its romanized reading underneath when enabled, and the next line dimmed under it. Uses the
+ * lyrics panel's helpers, with the song's offset applied.
  */
 @Composable
 private fun LyricsLines(player: DesktopPlayer, song: SongInfo, accent: Color) {
@@ -307,35 +338,55 @@ private fun LyricsLines(player: DesktopPlayer, song: SongInfo, accent: Color) {
     val position by remember(player) { player.state.map { it.position }.distinctUntilChanged() }.collectAsState(0L)
     val isPlaying by remember(player) { player.state.map { it.isPlaying }.distinctUntilChanged() }.collectAsState(false)
     val offset = remember(song.id, lyrics) { LyricsOffsets.get(song.id) }
-    val speed = PreferencesManager.preferences.collectAsState().value.playbackSpeed
-    val smooth by rememberSmoothPosition(position + offset, isPlaying, speed)
+    val prefs by PreferencesManager.preferences.collectAsState()
+    val smooth by rememberSmoothPosition(position + offset, isPlaying, prefs.playbackSpeed)
     val visibleLines = remember(lines) { lines.filter { it.text.isNotBlank() } }
-    val index = currentLineIndex(visibleLines, smooth)
-    val current = visibleLines.getOrNull(index)
-    val next = visibleLines.getOrNull(index + 1)
+    val romanized = rememberRomanized(lines, prefs.lyricsRomanize)
+    val display = overlayLyricLinesView(visibleLines, smooth, romanized)
+    OverlayLyricsBody(display, smooth, accent)
+}
 
-    val text = current?.text ?: "♪"
-    val words = current?.words
-    if (current != null && words != null) {
+@Composable
+internal fun OverlayLyricsBody(
+    display: OverlayLyricLinesView,
+    smoothPositionMs: Long,
+    accent: Color,
+) {
+    if (display.currentWords != null) {
         Text(
-            highlightWords(text, words, smooth, accent, TextStrong.copy(alpha = 0.75f)),
+            highlightWords(display.currentText, display.currentWords, smoothPositionMs, accent, TextStrong.copy(alpha = 0.75f)),
             fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
             maxLines = 2, overflow = TextOverflow.Ellipsis
         )
     } else {
         Text(
-            text, color = TextStrong,
+            display.currentText, color = TextStrong,
             fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold,
             maxLines = 2, overflow = TextOverflow.Ellipsis
         )
     }
-    if (next != null) {
-        Spacer(Modifier.height(3.dp))
+    display.currentRomanized?.let { reading ->
+        Spacer(Modifier.height(2.dp))
         Text(
-            next.text, color = TextFaint,
+            reading, color = TextSoft,
+            fontSize = 13.sp, lineHeight = 17.sp, fontStyle = FontStyle.Italic,
+            maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
+    }
+    if (display.nextText != null) {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            display.nextText, color = TextFaint,
             fontSize = 14.sp, lineHeight = 18.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
+        display.nextRomanized?.let { reading ->
+            Text(
+                reading, color = TextFaint,
+                fontSize = 11.sp, lineHeight = 15.sp, fontStyle = FontStyle.Italic,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

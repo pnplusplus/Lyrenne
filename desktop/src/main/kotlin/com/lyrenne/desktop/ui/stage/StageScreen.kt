@@ -66,21 +66,19 @@ import coil3.compose.AsyncImage
 import com.lyrenne.desktop.lyrics.LyricLine
 import com.lyrenne.desktop.lyrics.LyricsManager
 import com.lyrenne.desktop.lyrics.LyricsOffsets
-import com.lyrenne.desktop.lyrics.Romanizer
 import com.lyrenne.desktop.playback.DesktopPlayer
 import com.lyrenne.desktop.playback.SongInfo
 import com.lyrenne.desktop.settings.PreferencesManager
 import com.lyrenne.desktop.ui.components.Tip
 import com.lyrenne.desktop.ui.components.currentLineIndex
 import com.lyrenne.desktop.ui.components.formatTime
+import com.lyrenne.desktop.ui.components.rememberRomanized
 import com.lyrenne.desktop.ui.components.select
 import com.lyrenne.desktop.ui.components.squareCropFriendly
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -330,17 +328,6 @@ private val BlankPointer: PointerIcon by lazy {
 /** Current line size: big, but a long line still fits in two or three lines. */
 private fun lyricSize(width: Dp, height: Dp): TextUnit =
     min(width.value / 15f, height.value / 8.5f).coerceIn(26f, 68f).sp
-
-@Composable
-private fun rememberRomanized(lines: List<LyricLine>?, enabled: Boolean): Map<String, String> {
-    val texts = remember(lines) { lines?.map { it.text }.orEmpty() }
-    val needed = remember(texts) { texts.any(Romanizer::needsRomanization) }
-    val result by produceState(emptyMap<String, String>(), texts, enabled, needed) {
-        value = emptyMap()
-        if (enabled && needed) value = withContext(Dispatchers.Default) { Romanizer.romanize(texts) }
-    }
-    return result
-}
 
 /**
  * Slow, overlapping glows in the cover's colours, drifting on Lissajous paths. Radial gradients

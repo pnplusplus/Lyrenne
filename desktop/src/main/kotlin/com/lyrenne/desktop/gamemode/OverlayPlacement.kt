@@ -17,7 +17,7 @@ fun OverlaySize.windowHeightDp(): Int = (OVERLAY_BASE_HEIGHT_DP * scale).roundTo
 
 /** The overlay is laid out for this size and scaled up or down by [OverlaySize.scale]. */
 const val OVERLAY_BASE_WIDTH_DP = 420
-const val OVERLAY_BASE_HEIGHT_DP = 270
+const val OVERLAY_BASE_HEIGHT_DP = 296
 
 /** Gap between the overlay and the screen edge, in dp. Clears most games' own corner HUD. */
 const val OVERLAY_MARGIN_DP = 28
