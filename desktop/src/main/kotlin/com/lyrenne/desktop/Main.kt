@@ -418,6 +418,13 @@ private fun runApp() {
                 }
             }
 
+            // Native Windows touch (WM_POINTER / PT_TOUCH) -> Compose PointerType.Touch so
+            // swipe scrolling and flings work cleanly alongside physical mouse input.
+            DisposableEffect(window) {
+                val touchBridge = com.lyrenne.desktop.ui.WindowsTouchBridge.install(window)
+                onDispose { touchBridge.close() }
+            }
+
             /**
              * Check for a new version shortly after launch, if the user wants that.
              *
